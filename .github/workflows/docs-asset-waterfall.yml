@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
           sparse-checkout: |
             .github
@@ -51,7 +51,7 @@ jobs:
           page='website/src/app/(home)/page.tsx'
           cleanup() {
             git -C .. restore -- "$page"
-            rm -f -- public/illustrations/hero-isoB-0-546.webp public/illustrations/hero-isoB-0-1092.webp
+            rm -f -- public/illustrations/hero-isoB-0-1274.webp
             rm -rf -- "$pair_dir"
           }
           trap cleanup EXIT
@@ -60,7 +60,7 @@ jobs:
           rm -rf -- .next
           git -C .. apply --unidiff-zero --whitespace=error .github/perf/docs-responsive-hero.patch
           test "$(git -C .. diff --name-only -- website)" = "$page"
-          test "$(git -C .. hash-object "$page")" = ada6decd9f693beaccef3759d5c0e68e397ec6dc
+          test "$(git -C .. hash-object "$page")" = 2d39ff999ebd7020b724c8149056bf3655856d61
           git -C .. diff --check -- website
           node ../.github/perf/docs-resize-hero.mjs
           pnpm build

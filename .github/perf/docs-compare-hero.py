@@ -20,12 +20,12 @@ from playwright.sync_api import expect, sync_playwright
 
 
 SOURCE = "/illustrations/hero-isoB-0.webp"
-HEROES = {SOURCE, *(f"/illustrations/hero-isoB-0-{w}.webp" for w in (546, 1092))}
+HEROES = {SOURCE, "/illustrations/hero-isoB-0-1274.webp"}
 GROUPS = [
-    ("desktop-1x", 1440, 900, 1, False, 546, 4),
-    ("desktop-2x", 1440, 900, 2, False, 1092, 2),
-    ("mobile-1x", 390, 844, 1, True, 546, 2),
-    ("mobile-2x", 390, 844, 2, True, 1092, 4),
+    ("desktop-1x", 1440, 900, 1, False, 1274, 4),
+    ("desktop-2x", 1440, 900, 2, False, 1274, 2),
+    ("mobile-1x", 390, 844, 1, True, 1274, 2),
+    ("mobile-2x", 390, 844, 2, True, 1274, 4),
     ("mobile-fallback-4x", 430, 932, 4, True, 2912, 2),
 ]
 ORIGINAL = "59afe4fb9940a580cff8195e093f8add1d28de027986efc430baa2880ee255f4"

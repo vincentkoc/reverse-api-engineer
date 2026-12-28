@@ -18,7 +18,7 @@ if (metadata.width !== 2912 || metadata.height !== 1632) {
   throw new Error('Unexpected original hero geometry');
 }
 
-for (const [width, height, sizeLimit] of [[546, 306, 150000], [1092, 612, 430000]]) {
+for (const [width, height, sizeLimit] of [[1274, 714, 475000]]) {
   const { data: pixels, info } = await sharp(original)
     .resize(width, height, { fit: 'fill', kernel: 'lanczos3' })
     .removeAlpha()
