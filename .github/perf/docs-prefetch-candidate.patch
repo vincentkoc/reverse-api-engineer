@@ -1,0 +1,59 @@
+--- a/website/src/app/docs/layout.tsx
++++ b/website/src/app/docs/layout.tsx
+@@ -28 +28 @@
+-            <DocsSidebar trees={trees} />
++            <DocsSidebar trees={trees} prefetchOnIntent />
+--- a/website/src/components/docs/sidebar.tsx
++++ b/website/src/components/docs/sidebar.tsx
+@@ -4 +4 @@
+-import { usePathname } from 'next/navigation';
++import { usePathname, useRouter } from 'next/navigation';
+@@ -10 +10,7 @@
+-export function DocsSidebar({ trees }: { trees: Record<Language, TreeNode[]> }) {
++export function DocsSidebar({
++  trees,
++  prefetchOnIntent = false,
++}: {
++  trees: Record<Language, TreeNode[]>;
++  prefetchOnIntent?: boolean;
++}) {
+@@ -18 +24 @@
+-          <Render key={`${language}-${i}`} node={node} pathname={pathname} depth={0} />
++          <Render key={`${language}-${i}`} node={node} pathname={pathname} depth={0} prefetchOnIntent={prefetchOnIntent} />
+@@ -25 +31,11 @@
+-function Render({ node, pathname, depth }: { node: TreeNode; pathname: string; depth: number }) {
++function Render({
++  node,
++  pathname,
++  depth,
++  prefetchOnIntent,
++}: {
++  node: TreeNode;
++  pathname: string;
++  depth: number;
++  prefetchOnIntent: boolean;
++}) {
+@@ -39 +55 @@
+-    return <FolderItem node={node} pathname={pathname} depth={depth} />;
++    return <FolderItem node={node} pathname={pathname} depth={depth} prefetchOnIntent={prefetchOnIntent} />;
+@@ -42 +58 @@
+-  return <PageItem url={node.url} title={node.title} pathname={pathname} depth={depth} />;
++  return <PageItem url={node.url} title={node.title} pathname={pathname} depth={depth} prefetchOnIntent={prefetchOnIntent} />;
+@@ -48,0 +65 @@
++  prefetchOnIntent,
+@@ -52,0 +70 @@
++  prefetchOnIntent: boolean;
+@@ -72 +90 @@
+-            <Render key={i} node={child} pathname={pathname} depth={depth + 1} />
++            <Render key={i} node={child} pathname={pathname} depth={depth + 1} prefetchOnIntent={prefetchOnIntent} />
+@@ -84,0 +103 @@
++  prefetchOnIntent,
+@@ -89,0 +109 @@
++  prefetchOnIntent: boolean;
+@@ -90,0 +111,2 @@
++  const router = useRouter();
++  const prefetchLink = prefetchOnIntent ? () => router.prefetch(url) : undefined;
+@@ -96,0 +119,3 @@
++        prefetch={prefetchOnIntent ? false : undefined}
++        onMouseEnter={prefetchLink}
++        onFocus={prefetchLink}

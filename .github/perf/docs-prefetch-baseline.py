@@ -136,17 +136,39 @@ def visible_routes(page):
     }""")
 
 
-def heading_for(route):
-    source = OUT.joinpath(route.lstrip("/"), "index.html").read_text()
+def heading_for(out, route):
+    source = out.joinpath(route.lstrip("/"), "index.html").read_text()
     match = re.search(r"<h1(?:\s[^>]*)?>(.*?)</h1>", source, re.DOTALL)
     if match is None:
         raise RuntimeError("Pinned target route did not emit a heading")
     return unescape(re.sub(r"<[^>]+>", "", match[1]))
 
 
-def profile(browser, origin, route_assets, locale, view):
+def title_for(out, route):
+    source = out.joinpath(route.lstrip("/"), "index.html").read_text()
+    match = re.search(r"<title>(.*?)</title>", source, re.DOTALL)
+    if match is None:
+        raise RuntimeError("Pinned target route did not emit a title")
+    return unescape(match[1])
+
+
+def docs_state(page):
+    return page.evaluate("""() => ({
+      title: document.title,
+      article: document.querySelector("main article").innerText,
+      language: document.querySelector("main article").lang,
+      metadata: Array.from(document.head.querySelectorAll(
+        'meta[name="description"], link[rel=canonical], link[rel=alternate]'
+      ), el => Array.from(el.attributes, a => [a.name, a.value])),
+      sidebar: Array.from(document.querySelectorAll("nav[lang] a"),
+        a => [a.getAttribute("href"), a.textContent, a.className]),
+    })""")
+
+
+def profile(browser, origin, route_assets, locale, view, out=OUT, interaction=None, parity=False):
     width, height = VIEWS[view]
     mobile = view == "mobile"
+    interaction = interaction or ("tap" if mobile else "hover")
     entry = LOCALES[locale]
     context = browser.new_context(
         viewport={"width": width, "height": height},
@@ -158,7 +180,7 @@ def profile(browser, origin, route_assets, locale, view):
         page.on("pageerror", lambda error: page_errors.append(type(error).__name__))
         traffic = Traffic(context, page, origin, route_assets)
         page.goto(f"{origin}{entry}/", wait_until="load")
-        expect(page.locator("main article h1")).to_have_text(heading_for(entry))
+        expect(page.locator("main article h1")).to_have_text(heading_for(out, entry))
         page.wait_for_timeout(READ_MS)
         loaded = visible_routes(page)
         idle_only = set(loaded["sidebar"]) - set(loaded["other"])
@@ -170,27 +192,55 @@ def profile(browser, origin, route_assets, locale, view):
         visible = visible_routes(page)
         only_sidebar = set(visible["sidebar"]) - set(visible["other"])
         chosen = next(route for route in visible["sidebar"] if route != entry)
+        heading = heading_for(out, chosen)
+        title = title_for(out, chosen) if parity else None
         before = traffic.snapshot(entry, only_sidebar, chosen)
+        before_state = docs_state(page) if parity else None
         page.evaluate("window.__sidebarNavigation = true")
         link = page.locator(f'nav[lang] a[href="{chosen}/"], nav[lang] a[href="{chosen}"]').filter(visible=True).first
-        if not mobile:
+        if interaction == "hover":
             link.hover()
             page.wait_for_timeout(HOVER_MS)
+        elif interaction == "keyboard":
+            for _ in range(80):
+                page.keyboard.press("Tab")
+                if link.evaluate("(link) => document.activeElement === link"):
+                    break
+            else:
+                raise RuntimeError("Sidebar link could not receive focus with Tab")
+            page.wait_for_timeout(HOVER_MS)
         start = time.monotonic()
-        if mobile:
+        if interaction == "tap":
             link.tap()
+        elif interaction == "keyboard":
+            page.keyboard.press("Enter")
+        elif interaction == "modifier":
+            with context.expect_page() as opened:
+                link.click(modifiers=["Control"])
+            target = opened.value
+            target.wait_for_url(lambda url: urlsplit(url).path.rstrip("/") == chosen)
+            expect(target.locator("main article h1")).to_have_text(heading)
+            if parity:
+                expect(target).to_have_title(title)
+            if urlsplit(page.url).path.rstrip("/") != entry:
+                raise RuntimeError("Modifier click changed the original document")
+            return {"locale": locale, "view": view, "interaction": interaction,
+                    "parity": [before_state, docs_state(target)] if parity else None}
         else:
             link.click()
         page.wait_for_url(lambda url: urlsplit(url).path.rstrip("/") == chosen)
-        expect(page.locator("main article h1")).to_have_text(heading_for(chosen))
+        expect(page.locator("main article h1")).to_have_text(heading)
         duration_ms = (time.monotonic() - start) * 1000
+        if parity:
+            expect(page).to_have_title(title)
         if not page.evaluate("window.__sidebarNavigation === true"):
             raise RuntimeError("Sidebar link reloaded the document instead of using SPA navigation")
         after = traffic.snapshot(entry, only_sidebar, chosen)
         return {"locale": locale, "view": view, "visible_idle_links": len(loaded["sidebar"]),
                 "visible_menu_links": len(visible["sidebar"]), "idle": idle,
                 "before_click": before, "after_click": after, "click_ms": round(duration_ms, 2),
-                "page_errors": len(page_errors)}
+                "page_errors": len(page_errors), "interaction": interaction,
+                "parity": [before_state, docs_state(page)] if parity else None}
     finally:
         context.close()
 
