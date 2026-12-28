@@ -1,0 +1,17 @@
+--- a/website/src/lib/docs.ts
++++ b/website/src/lib/docs.ts
+@@ -129,0 +130,2 @@
++const productionTrees = new Map<Language, TreeNode[]>();
++
+@@ -131 +133,10 @@
+-  return buildTree(language, []);
++  if (process.env.NODE_ENV !== 'production') {
++    return buildTree(language, []);
++  }
++
++  let tree = productionTrees.get(language);
++  if (!tree) {
++    tree = buildTree(language, []);
++    productionTrees.set(language, tree);
++  }
++  return tree;

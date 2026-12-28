@@ -1,4 +1,4 @@
-name: Profile static docs sidebar
+name: Compare static docs sidebar
 
 on:
   push:
@@ -8,10 +8,10 @@ permissions:
   contents: read
 
 jobs:
-  profile:
+  compare:
     if: github.repository == 'vincentkoc/reverse-api-engineer' && github.ref == 'refs/heads/perf-bench/docs-sidebar-tree'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       WRANGLER_SEND_METRICS: 'false'
@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
           sparse-checkout: |
             .github
@@ -29,7 +29,7 @@ jobs:
       - name: Verify baseline source
         run: |
           base=965e54a7042662c70406e4913c7f27afb975b3e8
-          test "$(git rev-parse HEAD^)" = "$base"
+          git merge-base --is-ancestor "$base" HEAD
           git diff --exit-code "$base" HEAD -- .
           test "$(git ls-tree --name-only HEAD ../.github/workflows/ | wc -l)" -eq 1
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
@@ -42,10 +42,10 @@ jobs:
           node-version: '22.23.2'
       - name: Install the locked website dependencies
         run: pnpm install --frozen-lockfile
-      - name: Profile a production static export
+      - name: Compare clean production static exports
         run: |
           node --version
           pnpm --version
           uname -m
           nproc
-          python3 ../.github/perf/docs-sidebar-profile.py
+          python3 ../.github/perf/docs-sidebar-compare.py
