@@ -1,6 +1,5 @@
 """Compare eight paired Next.js builds on one runner."""
 
-import hashlib
 import re
 import shutil
 import statistics
@@ -8,6 +7,8 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+
+from docs_sidebar_parity import browser_manifest, check_manifest
 
 
 PATCH = ".github/perf/docs-sidebar-cache.patch"
@@ -17,30 +18,22 @@ DOC_COUNT = 60
 
 
 def export_manifest():
-    """Compare emitted docs HTML and Flight payloads, ignoring only Next's build ID."""
-    build_id = Path(".next/BUILD_ID").read_bytes().strip()
+    build_id = Path(".next/BUILD_ID").read_text().strip()
     if not build_id:
         raise RuntimeError("Next did not write a build ID")
-    out = Path("out")
-    docs = out / "docs"
-    html = sorted(out.rglob("*.html"))
-    doc_html = sorted(docs.rglob("index.html"))
-    if len(doc_html) != DOC_COUNT:
-        raise RuntimeError(f"Expected {DOC_COUNT} docs HTML files, got {len(doc_html)}")
+    return check_manifest(Path("out"), build_id, DOC_COUNT)
 
-    payloads = sorted(
-        file for file in docs.rglob("*")
-        if file.is_file() and file.suffix in (".html", ".txt", ".rsc")
-    )
-    return (
-        [file.relative_to(out).as_posix() for file in html],
-        {
-            file.relative_to(out).as_posix(): hashlib.sha256(
-                file.read_bytes().replace(build_id, b"<NEXT_BUILD_ID>")
-            ).hexdigest()
-            for file in payloads
-        },
-    )
+
+def differences(expected, actual):
+    return [path for path in sorted(expected.keys() | actual.keys())
+            if expected.get(path) != actual.get(path)]
+
+
+def compare(expected, actual):
+    if actual[:2] != expected[:2]:
+        changed = differences(expected[1], actual[1])
+        raise RuntimeError(f"Rendered output differs: route set equal={actual[0] == expected[0]}, "
+                           f"{len(changed)} changed docs files, first paths={changed[:6]}")
 
 
 def build_trial():
@@ -69,8 +62,18 @@ def main():
     original = SOURCE.read_bytes()
     samples = {"baseline": [], "candidate": []}
     errors = {"baseline": 0, "candidate": 0}
-    expected = None
     try:
+        _, _, expected = build_trial()
+        expected_browser = browser_manifest(Path("out"))
+        _, _, control = build_trial()
+        compare(expected, control)
+        if browser_manifest(Path("out")) != expected_browser:
+            raise RuntimeError("Client navigation differs between unchanged baseline controls")
+        raw_changes = differences(expected[2], control[2])
+        print(f"Unchanged A/A controls: {len(raw_changes)} HTML files vary before normalizing "
+              f"Next inline Flight records; all {DOC_COUNT} docs DOMs, llms.txt and "
+              "all three locale client navigation checks match", flush=True)
+
         for pair in range(PAIR_COUNT):
             order = ["baseline", "candidate"]
             if pair % 2:
@@ -86,14 +89,12 @@ def main():
                     wall, phase, manifest = build_trial()
                     print(f"Pair {pair + 1} {variant}: full export {wall:.3f} s; "
                           f"static page generation {phase:.3f} s", flush=True)
-                    if expected is None:
-                        expected = manifest
-                    if manifest != expected:
-                        before_files, after_files = expected[1], manifest[1]
-                        paths = sorted(before_files.keys() | after_files.keys())
-                        changed = [path for path in paths if before_files.get(path) != after_files.get(path)]
-                        raise RuntimeError(f"Static export differs: route set equal={manifest[0] == expected[0]}, "
-                                           f"{len(changed)} changed docs files, first paths={changed[:6]}")
+                    compare(expected, manifest)
+                    if variant == "candidate" and pair == 0:
+                        if browser_manifest(Path("out")) != expected_browser:
+                            raise RuntimeError("Candidate differs in loopback client navigation")
+                        print("Candidate browser navigation and hydrated content matched in all three locales",
+                              flush=True)
                     samples[variant].append((wall, phase))
                     print(f"Verified {DOC_COUNT} docs pages, {len(manifest[1])} matching docs files", flush=True)
                 except (OSError, RuntimeError, subprocess.CalledProcessError) as error:

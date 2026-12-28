@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
           sparse-checkout: |
             .github
@@ -42,10 +42,14 @@ jobs:
           node-version: '22.23.2'
       - name: Install the locked website dependencies
         run: pnpm install --frozen-lockfile
+      - name: Install the browser test driver
+        run: |
+          python3 -m pip install --target "$RUNNER_TEMP/docs-parity-python" 'playwright==1.58.0'
+          google-chrome --version
       - name: Compare clean production static exports
         run: |
           node --version
           pnpm --version
           uname -m
           nproc
-          python3 ../.github/perf/docs-sidebar-compare.py
+          PYTHONPATH="$RUNNER_TEMP/docs-parity-python" python3 ../.github/perf/docs-sidebar-compare.py
