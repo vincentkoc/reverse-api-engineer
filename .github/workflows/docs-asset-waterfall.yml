@@ -1,4 +1,4 @@
-name: Profile docs asset waterfall
+name: Compare responsive hero transfer
 
 on:
   push:
@@ -8,10 +8,10 @@ permissions:
   contents: read
 
 jobs:
-  website-profile:
+  hero-proof:
     if: github.repository == 'vincentkoc/reverse-api-engineer' && github.ref == 'refs/heads/perf-bench/docs-asset-waterfall'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 18
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       WRANGLER_SEND_METRICS: 'false'
@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
           sparse-checkout: |
             .github
@@ -40,12 +40,30 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22.23.2'
-      - name: Build the locked production static website
+      - name: Install locked website and browser test dependencies
         run: |
           pnpm install --frozen-lockfile
-          pnpm build
-      - name: Profile loopback waterfall and script/style coverage
-        run: |
-          python3 -m pip install --target "$RUNNER_TEMP/docs-waterfall-python" 'playwright==1.58.0'
+          python3 -m pip install --target "$RUNNER_TEMP/docs-hero-python" 'playwright==1.58.0'
           google-chrome --version
-          PYTHONPATH="$RUNNER_TEMP/docs-waterfall-python" python3 ../.github/perf/docs-asset-waterfall.py
+      - name: Compile and compare the two loopback website exports
+        run: |
+          pair_dir=$(mktemp -d "$RUNNER_TEMP/docs-hero.XXXXXX")
+          page='website/src/app/(home)/page.tsx'
+          cleanup() {
+            git -C .. restore -- "$page"
+            rm -f -- public/illustrations/hero-isoB-0-546.webp public/illustrations/hero-isoB-0-1092.webp
+            rm -rf -- "$pair_dir"
+          }
+          trap cleanup EXIT
+          pnpm build
+          mv out "$pair_dir/baseline"
+          rm -rf -- .next
+          git -C .. apply --unidiff-zero --whitespace=error .github/perf/docs-responsive-hero.patch
+          test "$(git -C .. diff --name-only -- website)" = "$page"
+          test "$(git -C .. hash-object "$page")" = ada6decd9f693beaccef3759d5c0e68e397ec6dc
+          git -C .. diff --check -- website
+          node ../.github/perf/docs-resize-hero.mjs
+          pnpm build
+          mv out "$pair_dir/candidate"
+          PYTHONPATH="$RUNNER_TEMP/docs-hero-python" python3 ../.github/perf/docs-compare-hero.py \
+            "$pair_dir/baseline" "$pair_dir/candidate"

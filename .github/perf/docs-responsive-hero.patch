@@ -1,0 +1,17 @@
+--- a/website/src/app/(home)/page.tsx
++++ b/website/src/app/(home)/page.tsx
+@@ -123 +123,13 @@
+-                <img src="/illustrations/hero-isoB-0.webp" alt="Reverse API Engineer turning a website into a typed client" className="hero-art block w-full" />
++                <img
++                  src="/illustrations/hero-isoB-0.webp"
++                  srcSet={[
++                    '/illustrations/hero-isoB-0-546.webp 546w',
++                    '/illustrations/hero-isoB-0-1092.webp 1092w',
++                    '/illustrations/hero-isoB-0.webp 2912w',
++                  ].join(', ')}
++                  sizes="(max-width: 39.999rem) min(110vw, 29.5rem), 32.5rem"
++                  width={2912}
++                  height={1632}
++                  alt="Reverse API Engineer turning a website into a typed client"
++                  className="hero-art block w-full"
++                />
